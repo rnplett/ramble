@@ -1,0 +1,33 @@
+---
+import Site from '../../layouts/Site.astro';
+import { articles,formatDate } from '../../journal';
+if (!Astro.locals.author) return new Response('Author access required', {status:403});
+const posts = await articles();
+---
+<Site title="Author">
+  <div class="heading">
+    <h1>All posts</h1>
+    <a class="new" href="/author/edit/">+ New post</a>
+  </div>
+  {Astro.url.searchParams.has('saved') && <p role="status">Post saved.</p>}
+  {posts.map(({id,data}) =>
+    <div class="entry">
+      <div>
+        <span class="meta">{data.draft ? 'Draft' : data.private ? 'Ramblers only' : 'Public'} · {formatDate(data.date)}</span>
+        <h2>{data.title}</h2>
+      </div>
+      <div class="actions">
+        {!data.draft && <a href={`/posts/${id}/`}>View</a>}
+        <a href={`/author/edit/?id=${encodeURIComponent(id)}`} aria-label={`Edit ${data.title}`}>Edit →</a>
+      </div>
+    </div>
+  )}
+</Site>
+<style>
+  .heading { margin-top:2rem }
+  .new { color:white; background:#163f39; padding:12px 16px; border-radius:6px; white-space:nowrap }
+  .entry,.actions { display:flex; justify-content:space-between; align-items:center; gap:1em; flex-wrap:wrap }
+  .entry { padding:20px 0; border-top:1px solid #bac3b5; overflow-wrap:anywhere }
+  h2 { font-size:28px }
+  .actions { font:600 16px Arial,sans-serif }
+</style>

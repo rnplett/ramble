@@ -1,0 +1,29 @@
+---
+import Site from '../layouts/Site.astro';
+import { published, formatDate } from '../journal';
+const [latest, ...older] = await published(Astro.locals.rambler);
+---
+<Site>
+  {latest ? (
+    <a class="hero" href={`/posts/${latest.id}/`}>
+      <img src={latest.data.image} alt=""/>
+      <div>
+        <div class="meta">{latest.data.private ? "Ramblers only" : "Latest ramble"} &nbsp; · &nbsp; <time>{formatDate(latest.data.date)}</time></div>
+        <h1>{latest.data.title}</h1>
+        <p>{latest.data.description}</p>
+        <span class="read">Read the story &nbsp; →</span>
+      </div>
+    </a>
+  ) : <h1>First ramble coming soon</h1>}
+  {older.length > 0 && <div class="heading"><h2>Earlier rambles</h2><a href="/archive/">All posts →</a></div>}
+  {older.slice(0,4).map(({id,data}) => (
+    <a class="row" href={`/posts/${id}/`}>
+      <img loading="lazy" src={data.image} alt=""/>
+      <div>
+        <div class="meta">{data.private && "Ramblers only · "}{data.topic} &nbsp; · &nbsp; <time>{formatDate(data.date)}</time></div>
+        <h3>{data.title}</h3>
+        <p>{data.description}</p>
+      </div>
+    </a>
+  ))}
+</Site>

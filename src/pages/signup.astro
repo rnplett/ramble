@@ -1,0 +1,77 @@
+---
+import Site from '../layouts/Site.astro';
+import { applyForMembership } from '../accounts.mjs';
+
+if (Astro.locals.rambler) return Astro.redirect('/');
+const pending = Astro.request.method === 'GET' && Astro.url.searchParams.has('pending');
+let name = '', email = '', note = '', error = '';
+if (Astro.request.method === 'POST') {
+  if (Astro.request.headers.get('origin') !== Astro.url.origin)
+    return new Response('Invalid origin', {status:403});
+  const form = await Astro.request.formData();
+  const field = (key:string) => String(form.get(key) ?? '');
+  name = field('name').trim().toLowerCase();
+  email = field('email').trim();
+  note = field('note').trim();
+  const password = field('password');
+  if (!/^[a-z0-9_-]{1,40}$/.test(name)) error = 'Use 1–40 letters, numbers, underscores or hyphens for your username.';
+  else if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) error = 'Enter a valid email address.';
+  else if (note.length > 500) error = 'Please keep your note to 500 characters.';
+  else if (password.length < 15 || password.length > 256) error = 'Use a password of 15 to 256 characters.';
+  else if (password !== field('confirm')) error = 'The passwords do not match.';
+  if (error) Astro.response.status = 400;
+  else {
+    const result = await applyForMembership(name,password,email,note);
+    if (result === 'submitted') return Astro.redirect('/signup/?pending=1',303);
+    Astro.response.status = result === 'busy' ? 429 : 409;
+    error = result === 'busy' ? 'Please wait a minute and try again.' : 'That username is unavailable. Try another or sign in to check an existing application.';
+  }
+}
+---
+<Site title="Become a Rambler" description="Apply for access to the private journal.">
+  <section>
+    <div class="meta">Rambler membership</div>
+    {pending ? <>
+      <h1>Awaiting review</h1>
+      <p>An admin will review your application. You can sign in with your username and password to check whether you’ve been approved.</p>
+      <a href="/login/">Check by signing in →</a>
+      <p><a href="/">Read the public journal</a></p>
+    </> : <>
+      <h1>Become a Rambler</h1>
+      <p>Join to read the private posts alongside the public journal. An admin reviews each application before you can sign in.</p>
+      {error && <p role="alert">{error}</p>}
+      <form method="post">
+        <label>Username
+          <small>Use letters, numbers, underscores or hyphens.</small>
+          <input name="name" autocomplete="username" required pattern="[A-Za-z0-9_\-]+" maxlength="40" value={name}/>
+        </label>
+        <label>Email address
+          <input name="email" type="email" required maxlength="254" autocomplete="email" value={email}/>
+        </label>
+        <label>Introduce yourself (optional)
+          <textarea name="note" rows="3" maxlength="500" placeholder="How did you find the journal?">{note}</textarea>
+        </label>
+        <small>Only admins see your email and note during review. Both are deleted when they approve or decline your application.</small>
+        <label>Password
+          <small>Use at least 15 characters.</small>
+          <input type="password" name="password" autocomplete="new-password" required minlength="15" maxlength="256"/>
+        </label>
+        <label>Confirm password
+          <input type="password" name="confirm" autocomplete="new-password" required minlength="15" maxlength="256"/>
+        </label>
+        <button>Submit application →</button>
+      </form>
+      <p>Already applied? <a href="/login/">Sign in</a></p>
+    </>}
+  </section>
+</Site>
+<style>
+  section { max-width:540px; margin:48px auto }
+  h1 { font-size:clamp(42px,5vw,60px) }
+  label,button { display:block; margin-top:20px; font:600 16px Arial,sans-serif }
+  small { display:block; font:14px/1.5 Arial,sans-serif; color:#435853; margin-top:6px }
+  input,textarea,button { display:block; width:100%; border-radius:5px; padding:13px; border:1px solid #78958a; font-size:17px; margin-top:8px }
+  button { background:#163f39; color:white; cursor:pointer }
+  a { text-decoration:underline }
+  [role=alert] { color:#a24422 }
+</style>

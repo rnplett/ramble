@@ -1,0 +1,23 @@
+---
+import Site from '../../layouts/Site.astro';
+import { published,formatDate,renderBody } from '../../journal';
+
+
+const posts = await published(Astro.locals.rambler);
+const index = posts.findIndex(post => post.id === Astro.params.id);
+if (index < 0) return new Response('Post not found', { status: 404 });
+const post = posts[index];
+const older = posts[index + 1];
+
+const {title,description,topic,date,image} = post.data;
+---
+<Site title={title} description={description}>
+  <article>
+    {Astro.locals.author && <a href={`/author/edit/?id=${encodeURIComponent(post.id)}`}>Edit post</a>}
+    <div class="meta">{post.data.private && "Ramblers only · "}{topic} &nbsp; · &nbsp; <time>{formatDate(date)}</time></div>
+    <h1>{title}</h1>
+    <img src={image} alt=""/>
+    <div set:html={renderBody(post.body)}/>
+    {older ? <a href={`/posts/${older.id}/`}>Next read → {older.data.title}</a> : <a href="/archive/">Browse the archive →</a>}
+  </article>
+</Site>

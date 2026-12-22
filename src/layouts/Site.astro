@@ -1,0 +1,86 @@
+---
+const { title, description = 'Notes from walks, back roads and everyday detours.' } = Astro.props;
+const path = Astro.url.pathname;
+---
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>{title ? title + ' | Roland’s Ramble' : 'Roland’s Ramble'}</title>
+  <meta name="description" content={description}/>
+  <link rel="canonical" href={new URL(path, Astro.site)}/>
+  <link rel="alternate" type="application/rss+xml" title="Roland’s Ramble" href="/rss.xml"/>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/">
+      <svg width="48" height="38" viewBox="0 0 48 38" aria-hidden="true">
+        <circle cx="32" cy="12" r="9" fill="#ee8651"/>
+        <path fill="#17493e" d="M0 33L16 6 27 24 33 16 48 33Z"/>
+        <path fill="#fcf8ee" d="M10 20L16 10 22 20 16 17Z"/>
+      </svg>
+      Roland’s <em>Ramble</em>
+    </a>
+    <nav>
+      {!Astro.locals.rambler && <a href="/signup/" aria-current={path === '/signup/' && 'page'}>Join</a>}
+      {Astro.locals.admin && <a href="/admin/" aria-current={path === '/admin/' && 'page'}>Admin</a>}
+      {Astro.locals.author && <a href="/author/" aria-current={path.startsWith("/author/") && "page"}>Author</a>}
+      {Astro.locals.rambler ? <form action="/logout/" method="post"><button>Sign out</button></form> : <a href="/login/">Rambler login</a>}
+      <a href="/" aria-current={path === '/' && 'page'}>Journal</a>
+      <a href="/archive/" aria-current={path === '/archive/' && 'page'}>Archive</a>
+      <a href="/rss.xml" aria-label="RSS feed" title="RSS feed">
+        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="3" cy="15" r="2" fill="currentColor"/><path d="M1 9a8 8 0 0 1 8 8M1 2a15 15 0 0 1 15 15" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      </a>
+    </nav>
+  </header>
+  <main><slot/></main>
+  <footer>© {new Date().getFullYear()} Roland’s Ramble <a href="/rss.xml">RSS feed ↗</a></footer>
+</body>
+</html>
+<style is:global>
+  * { box-sizing:border-box }
+  body { margin:auto; width:min(90%,1120px); background:#fcf8ee; color:#163f39; font: 18px/1.6 Georgia, serif }
+  header,footer,nav,.heading { display:flex; align-items:center; justify-content:space-between; gap:1.5rem }
+  nav { flex-wrap:wrap; justify-content:center; gap:1rem }
+  nav button { background:none; color:inherit; font:inherit; border:none; padding:0; cursor:pointer }
+  nav button:hover { text-decoration:underline }
+  header,footer { padding:26px 0; font: 600 15px Arial,sans-serif }
+  header { border-bottom:1px solid #bac3b5 }
+  footer { border-top:1px solid #bac3b5; margin-top:64px; font-size:14px }
+  a { color:inherit; text-decoration:none }
+  a:hover,a[aria-current=page],.read { text-decoration:underline; text-underline-offset:6px; text-decoration-color:#cf6938 }
+  .brand { display:flex; align-items:center; gap:6px; font: 32px Georgia,serif; letter-spacing:-1.6px }
+  .brand svg { margin-right:6px }
+  svg,img { display:block }
+  img { width:100%; aspect-ratio: 14/9; object-fit:cover; border-radius:5px }
+  h1,h2,h3 { font-weight:400; letter-spacing:-.045em; line-height:1.04; margin: .35em 0 }
+  h1 { font-size:clamp(46px,5.75vw,78px) }
+  h2 { font-size:36px }
+  h3 { font-size:clamp(26px,3vw,36px) }
+  p { color:#435853; margin:.7em 0 1.25em }
+  .meta,.read,.heading a { font:600 14px/1.5 Arial,sans-serif }
+  .meta { font-size:12px; text-transform:uppercase; letter-spacing:.11em; color:#a24422 }
+  time { color:#526860 }
+  .hero,.row { display:grid; align-items:center; gap:5% }
+  .hero { grid-template-columns:40% 55%; margin:56px 0 64px }
+  .hero img { grid-column:2; grid-row:1 }
+  .hero p { font-size:20px }
+  .hero:hover,.row:hover { text-decoration:none }
+  .hero:hover h1,.row:hover h3 { color:#a24422 }
+  .heading { padding-bottom:10px }
+  .row { grid-template-columns:23% 72%; border-top:1px solid #bac3b5; padding:28px 0 }
+  .row p { margin:0 }
+  article { max-width:720px; margin:60px auto; font-size:21px; line-height:1.75 }
+  article img { margin:32px 0 }
+  article a { text-decoration:underline }
+  @media(max-width:760px) {
+    header { flex-direction:column; gap:16px; padding:18px 0 }
+    .hero,.row { grid-template-columns:1fr; gap:20px }
+    .hero img { grid-column:1 }
+    .hero, article { margin:32px auto }
+    h2 { font-size:29px }
+    .heading { gap:8px }
+    article { font-size:19px }
+  }
+</style>

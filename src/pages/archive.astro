@@ -1,0 +1,14 @@
+---
+import Site from '../layouts/Site.astro';
+import { published,formatDate } from '../journal';
+const posts = await published(Astro.locals.rambler);
+---
+<Site title="Archive">
+  <h1>Archive</h1>
+  {posts.map(({id,data}) => (
+    <a class="row" href={`/posts/${id}/`}>
+      <time class="meta">{formatDate(data.date)}</time>
+      <h2>{data.private && <span class="meta">Ramblers only<br/></span>}{data.title}</h2>
+    </a>
+  ))}
+</Site>

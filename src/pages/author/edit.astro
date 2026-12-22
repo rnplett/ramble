@@ -1,0 +1,125 @@
+---
+import HeroEditor from '../../components/HeroEditor.astro';
+import { validateHero } from '../../hero';
+import Site from '../../layouts/Site.astro';
+import { articles, save, renderBody } from '../../journal';
+if (!Astro.locals.author) return new Response('Author access required', {status:403});
+const id = Astro.url.searchParams.get('id');
+const posts = await articles();
+const existing = posts.find(post => post.id === id);
+if (id !== null && !existing) return new Response('Post not found', {status:404});
+const data = existing?.data;
+let title = data?.title ?? '';
+let description = data?.description ?? '';
+let topic = data?.topic ?? 'Journal';
+let date = data?.date.toISOString().slice(0,10) ??
+  new Date().toLocaleDateString('en-CA',{timeZone:'America/Edmonton'});
+let image = data?.image ?? '/valley.svg';
+let upload = '';
+let bytes: Buffer | undefined;
+let body = existing?.body ?? '';
+let visibility = !data || data.draft ? 'draft' : data.private ? 'private' : 'public';
+let error = '';
+let preview = false;
+let revision = existing?.revision ?? 0;
+const images = new Map([['/valley.svg','Valley'],['/moon.svg','Moon'],['/road.svg','Road']]);
+if (data && !images.has(data.image)) images.set(data.image,'Current hero');
+if (Astro.request.method === 'POST') {
+  if (Astro.request.headers.get('origin') !== Astro.url.origin)
+    return new Response('Invalid origin',{status:403});
+  const form = await Astro.request.formData();
+  const field = (key:string) => String(form.get(key) ?? '').trim();
+  title = field('title');
+  description = field('description');
+  topic = field('topic');
+  date = field('date');
+  image = field('image');
+  body = field('body');
+  visibility = field('visibility');
+  revision = Number(form.get('revision'));
+  upload = field('hero');
+  if (upload) {
+    try {
+      bytes = await validateHero(upload);
+    } catch {
+      upload = '';
+      error = 'The hero image could not be processed. Please select a different image.';
+      Astro.response.status = 400;
+    }
+  }
+  const parsed = new Date(date);
+  if (!form.has('revision') || revision !== (existing?.revision ?? 0)) {
+    Astro.response.status = 409;
+    error = 'Another edit was saved. Copy your changes before reloading this post.';
+  } else if (!title || title.length > 160 || !body || body.length > 100000 ||
+      !topic || topic.length > 60 || description.length > 500 ||
+      !images.has(image) || !['draft','private','public'].includes(visibility) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(parsed.getTime()) ||
+      parsed.toISOString().slice(0,10) !== date) {
+    Astro.response.status = 400;
+    error = 'Check the title, topic, date, cover, visibility and post text.';
+  } else if (!error && field('action') === 'preview') {
+    preview = true;
+  } else if (!error && field('action') === 'save') {
+    const base = title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-')
+      .slice(0,80).replace(/^-|-$/g,'') || 'post';
+    let slug = base;
+    for (let n=2; !id && posts.some(post => post.id === slug); n++) slug = base + '-' + n;
+    if (save({id:id ?? slug, revision, body, data:{
+      title, description, topic, image:bytes ? `/heroes/${crypto.randomUUID()}.webp` : image, date:parsed,
+      private:visibility === 'private', draft:visibility === 'draft',
+    }},bytes)) return Astro.redirect('/author/?saved=1',303);
+    Astro.response.status = 409;
+    error = 'A post changed during your save. Copy your changes before reloading.';
+  }
+}
+const heading = existing ? 'Edit post' : 'New post';
+---
+<Site title={heading}>
+  <section>
+    <a href="/author/">← All posts</a>
+    <h1>{heading}</h1>
+    {error && <p role="alert">{error}</p>}
+    {preview && <article>
+      <div class="meta">Unsaved preview · {visibility}</div>
+      <h2>{title}</h2>
+      <img src={upload || image} alt=""/>
+      <div set:html={renderBody(body)}/>
+    </article>}
+    <form method="post" enctype="multipart/form-data">
+      <input type="hidden" name="revision" value={revision}/>
+      <label>Title<input name="title" value={title} required maxlength="160"/></label>
+      <label>Short description<textarea name="description" rows="2" maxlength="500">{description}</textarea></label>
+      <div class="fields">
+        <label>Topic<input name="topic" value={topic} required maxlength="60"/></label>
+        <label>Date<input name="date" type="date" value={date} required/></label>
+        <label>Cover illustration<select id="cover" name="image">
+          {[...images].map(([src,label]) => <option value={src} selected={image===src}>{label}</option>)}
+        </select></label>
+        <label>Visibility<select name="visibility">
+          <option value="draft" selected={visibility==='draft'}>Draft · Authors only</option>
+          <option value="private" selected={visibility==='private'}>Private · Ramblers</option>
+          <option value="public" selected={visibility==='public'}>Public · Everyone</option>
+        </select></label>
+      </div>
+      <HeroEditor image={image} upload={upload}/>
+      <label>Post text (Markdown)<textarea name="body" rows="16" required maxlength="100000">{body}</textarea></label>
+      <small>Use ## for headings, **bold** for emphasis and blank lines between paragraphs. Saving applies visibility immediately.</small>
+      <div class="buttons">
+        <button name="action" value="preview">Preview</button>
+        <button name="action" value="save">Save post</button>
+      </div>
+    </form>
+  </section>
+</Site>
+<style>
+  section { max-width:760px; margin:36px auto }
+  article { border-block:1px solid #bac3b5; padding:20px 0; margin:24px auto; overflow-wrap:anywhere }
+  label,button { font:600 15px Arial,sans-serif }
+  input,select,textarea { display:block; width:100%; margin:6px 0 18px; padding:12px; border-radius:5px; border:1px solid #78958a; font:17px/1.45 Georgia,serif; color:inherit; background:white }
+  .fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:0 20px }
+  .buttons { display:flex; justify-content:flex-end; gap:12px; margin-top:20px }
+  button { padding:14px 24px; border-radius:5px; border:1px solid #163f39; background:transparent; color:inherit; cursor:pointer }
+  button[value=save] { background:#163f39; color:white }
+  [role=alert] { color:#a24422 }
+</style>

@@ -1,0 +1,136 @@
+---
+const {image,upload} = Astro.props;
+---
+<fieldset>
+  <legend>Hero image</legend>
+  <p id="instructions">Use a <strong>1400 × 900 px</strong> landscape image (14:9). Other sizes can be cropped or fitted below. JPEG, PNG or WebP up to 20 MB.</p>
+  <input type="file" id="photo" aria-label="Upload hero image" aria-describedby="instructions" accept="image/jpeg,image/png,image/webp"/>
+  <input type="hidden" id="hero" name="hero" value={upload}/>
+  <p role="status" id="dimensions">{upload ? 'Crop ready to save. Choose the original again to adjust it.' : ''}</p>
+  <img id="current" src={upload || image} alt="Selected hero image"/>
+  <canvas hidden id="frame" width="1400" height="900" aria-label="Preview of the hero crop"></canvas>
+  <div hidden id="tools">
+    <label>Framing
+      <select id="mode">
+        <option value="crop">Fill frame · crop edges</option>
+        <option value="fit">Fit entire image · cream padding</option>
+      </select>
+    </label>
+    <div id="sliders">
+      <label>Zoom<input type="range" id="zoom" min="100" max="300" value="100"/></label>
+      <label>Left to right<input type="range" id="horizontal" min="0" max="100" value="50"/></label>
+      <label>Top to bottom<input type="range" id="vertical" min="0" max="100" value="50"/></label>
+      <button id="reset" type="button">Reset crop</button>
+    </div>
+  </div>
+  <button type="button" id="discard" hidden={!upload}>Remove new upload</button>
+  <small>Only the framed image is saved. Keep your original if you want to crop it again.</small>
+  <noscript>Enable JavaScript to crop and upload a photo.</noscript>
+</fieldset>
+<style>
+  [hidden] { display:none }
+  fieldset { min-width:0; padding:18px; margin:8px 0 24px; border:1px solid #78958a; border-radius:6px }
+  fieldset,button,select,input { color:inherit; font:15px/1.5 Arial,sans-serif }
+  legend,label { font-weight:600 }
+  p { margin:0 0 12px }
+  input,select { display:block; width:100%; margin:6px 0 12px; accent-color:#163f39 }
+  button,select,input::file-selector-button { padding:9px 12px; border-radius:5px; border:1px solid #78958a; background:white; color:#163f39; cursor:pointer }
+  input::file-selector-button { margin-right:12px }
+  img,canvas { display:block; width:100%; max-width:560px; margin:0 auto 16px; border-radius:5px; outline:1px solid #bac3b5 }
+  small { display:block; margin-top:10px }
+  #discard { margin-top:12px }
+  #sliders { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:14px; align-items:center }
+  #sliders[hidden] { display:none }
+</style>
+<script>
+  const input = (id:string) => document.querySelector<HTMLInputElement>('#'+id)!;
+  const photo = input('photo');
+  const hero = input('hero');
+  const cover = document.querySelector<HTMLSelectElement>('#cover')!;
+  const mode = document.querySelector<HTMLSelectElement>('#mode')!;
+  const canvas = document.querySelector<HTMLCanvasElement>('#frame')!;
+  const current = document.querySelector<HTMLImageElement>('#current')!;
+  const ctx = canvas.getContext('2d')!;
+  const tools = document.getElementById('tools')!;
+  const discard = document.getElementById('discard')!;
+  const dimensions = document.getElementById('dimensions')!;
+  const sliders = document.getElementById('sliders')!;
+  const x = input('horizontal'), y = input('vertical'), zoom = input('zoom');
+  let source: HTMLImageElement | undefined;
+  let loading = false;
+
+  function draw() {
+    if (!source) return;
+    const w = source.naturalWidth, h = source.naturalHeight;
+    const fit = mode.value === 'fit';
+    sliders.hidden = fit;
+    const scale = fit ? Math.min(1400/w,900/h) : Math.max(1400/w,900/h)*zoom.valueAsNumber/100;
+    const dx = 1400 - w*scale, dy = 900 - h*scale;
+    x.disabled = Math.abs(dx)<0.01;
+    y.disabled = Math.abs(dy)<0.01;
+    ctx.fillStyle = '#fcf8ee';
+    ctx.fillRect(0,0,1400,900);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(source,dx*(fit ? .5 : x.valueAsNumber/100),
+      dy*(fit ? .5 : y.valueAsNumber/100), w*scale,h*scale);
+    dimensions.textContent = w+' × '+h+' px. '+
+      (fit ? 'Entire image visible.' : (x.disabled && y.disabled ? 'No cropping needed.' : 'Adjust the crop below.'))+
+      (scale>1.001 ? ' Enlarging this image may soften details.' : '');
+  }
+
+  function reset() {
+    mode.value='crop';
+    zoom.value='100';
+    x.value=y.value='50';
+    draw();
+  }
+
+  function clearUpload() {
+    source = undefined;
+    photo.value = hero.value = '';
+    dimensions.textContent = '';
+    canvas.hidden = tools.hidden = discard.hidden = true;
+    current.hidden = false;
+    current.src = cover.value;
+  }
+
+  photo.onchange = async () => {
+    const file = photo.files?.[0];
+    if (!file) return;
+    if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size>20*1024*1024) {
+      photo.value='';
+      dimensions.textContent='Choose a JPEG, PNG or WebP up to 20 MB. The previous selection is unchanged.';
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    loading = true;
+    photo.disabled = true;
+    dimensions.textContent = 'Opening image…';
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      if (photo.files?.[0] !== file) return;
+      source = img;
+      current.hidden = true;
+      canvas.hidden = tools.hidden = discard.hidden = false;
+      reset();
+    } catch {
+      photo.value='';
+      dimensions.textContent='Unable to open this image. The previous selection is unchanged.';
+    } finally {
+      URL.revokeObjectURL(url);
+      photo.disabled = loading = false;
+    }
+  };
+  sliders.oninput = mode.onchange = draw;
+  document.getElementById('reset')!.onclick = reset;
+  discard.onclick = cover.onchange = clearUpload;
+  photo.form!.addEventListener('submit',event => {
+    if (loading) {
+      event.preventDefault();
+      return;
+    }
+    if (source) hero.value = canvas.toDataURL('image/jpeg',0.94);
+  });
+</script>

@@ -1,0 +1,86 @@
+---
+import Site from '../layouts/Site.astro';
+import { administer, dashboard } from '../accounts.mjs';
+import { formatDate } from '../journal';
+
+if (!Astro.locals.admin) return new Response('Admin access required',{status:403});
+const notices = new Map([
+  ['approve','Application approved. The new Rambler can sign in now.'],
+  ['decline','Application declined and removed.'],
+  ['role','Member role updated.'],
+]);
+let error = '';
+if (Astro.request.method === 'POST') {
+  if (Astro.request.headers.get('origin') !== Astro.url.origin)
+    return new Response('Invalid origin',{status:403});
+  const form = await Astro.request.formData();
+  const field = (key:string) => String(form.get(key) ?? '');
+  const action = field('action');
+  if (administer(Astro.locals.rambler, {
+    action, id:field('id'), name:field('name'), role:field('role'), previous:field('previous'),
+  })) return Astro.redirect('/admin/?done='+action,303);
+  Astro.response.status = 409;
+  error = 'No change made. Check the current application or member role below.';
+}
+const notice = notices.get(Astro.url.searchParams.get('done') ?? '');
+const { applications,members } = dashboard();
+---
+<Site title="Administration">
+  <section>
+    <div class="meta">Administration</div>
+    <h1>Membership</h1>
+    {error ? <p role="alert">{error}</p> : notice && <p role="status">{notice}</p>}
+    <h2>Applications ({applications.length})</h2>
+    {applications.length === 0 ? <p>No applications awaiting review.</p> : <>
+      <p>Applicants supply their own email addresses. Approval gives them Rambler access. Either decision removes their contact details and note.</p>
+      {applications.map(app =>
+        <div class="entry">
+          <div>
+            <span class="meta">{formatDate(new Date(Number(app.created)))}</span>
+            <h3>{app.name}</h3>
+            <span>{app.email}</span>
+            {app.note && <p class="note">{app.note}</p>}
+          </div>
+          <form method="post" aria-label={`Review ${app.name}`}>
+            <input type="hidden" name="id" value={app.id}/>
+            <button name="action" value="approve">Approve</button>
+            <button name="action" value="decline">Decline</button>
+          </form>
+        </div>
+      )}
+    </>}
+    <h2>Members ({members.length})</h2>
+    <p>Ramblers can read private posts. Authors can also edit every post. Admins have both permissions and manage membership.</p>
+    {members.map(({name,role}) =>
+      <div class="entry">
+        <strong>{name}</strong>
+        {name === Astro.locals.rambler ? <span class="meta">You · Admin</span> :
+          <form method="post">
+            <input type="hidden" name="action" value="role"/>
+            <input type="hidden" name="name" value={name}/>
+            <input type="hidden" name="previous" value={role}/>
+            <select name="role" aria-label={`Role for ${name}`}>
+              <option value="rambler" selected={role==='rambler'}>Rambler</option>
+              <option value="author" selected={role==='author'}>Author</option>
+              <option value="admin" selected={role==='admin'}>Admin</option>
+            </select>
+            <button aria-label={`Save role for ${name}`}>Save role</button>
+          </form>}
+      </div>
+    )}
+  </section>
+</Site>
+<style>
+  section { max-width:860px; margin:48px auto }
+  h2 { margin-top:44px }
+  h3 { font-size:27px }
+  .entry,form { display:flex; align-items:center; flex-wrap:wrap; gap:12px }
+  .entry { border-top:1px solid #bac3b5; padding:20px 0; justify-content:space-between; overflow-wrap:anywhere }
+  .entry div { flex:1 1 320px; min-width:0 }
+  .note { margin:10px 0 0; white-space:pre-wrap }
+  button,select { padding:12px 16px; border-radius:5px; border:1px solid #78958a; font:600 15px Arial,sans-serif; background:white; color:inherit; cursor:pointer }
+  button { background:#163f39; color:white }
+  button[value=decline] { background:transparent; color:#a24422; border-color:#a24422 }
+  [role=alert] { color:#a24422 }
+  [role=status] { background:#e2ecd9; padding:12px }
+</style>
